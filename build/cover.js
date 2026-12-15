@@ -1,7 +1,7 @@
 // Cover generator, sized to the device screen. Three styles (book.yaml `cover.style`):
 //   plain     black-on-white title page with the chapter list (default)
 //   figures   title + a collage of figures from the notes (auto-picked or listed)
-//   abstract  title card over generative art: flow | contours | mosaic | orbits | network | circuit | lanes | tree
+//   abstract  title card over generative art: flow | contours | mosaic | orbits | network | circuit | lanes | tree | merge
 // Used by build_epub.js; can also run alone:
 //   node build/cover.js <project> [--edition E] [--style S] [--art A] [--seed N]
 //        [--palette P] [--count N] [--out file.png]
@@ -12,7 +12,7 @@ const path = require('path');
 const { Resvg } = require('@resvg/resvg-js');
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const ARTS = ['flow', 'contours', 'mosaic', 'orbits', 'network', 'circuit', 'lanes', 'tree'];
+const ARTS = ['flow', 'contours', 'mosaic', 'orbits', 'network', 'circuit', 'lanes', 'tree', 'merge'];
 const PALETTES = {
   mono:   { bg: '#f4f4f1', ink: ['#111111', '#3a3a3a', '#6b6b6b', '#9d9d9d', '#cfcfcf'] },
   ink:    { bg: '#f3efe6', ink: ['#1d3557', '#457b9d', '#a8dadc', '#e63946', '#2a2a2a'] },
@@ -383,6 +383,48 @@ function art(kind, X) {
     };
     draw(root);
     out.push(...edges, ...nodes);
+  } else if (kind === 'merge') {
+    // merge sort drawn with bars: an unsorted row splits into halves down to single bars,
+    // then the halves merge back, each merged group sorted, until one sorted row remains
+    const n = 8, D = 3, rows = 2 * D + 1, yTop = H * 0.44, yBot = H - 320 * k;
+    const vals = Array.from({ length: n }, (_, i) => i + 1);
+    for (let i = n - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [vals[i], vals[j]] = [vals[j], vals[i]]; }
+    const rowH = (yBot - yTop) / rows, barMax = rowH * 0.74, gap0 = 70 * k;
+    const pitch = (W * 0.74 - gap0 * (n - 1)) / n;          // widest row: every bar on its own
+    const layout = d => {                                     // x of each slot when groups have size n/2^d
+      const size = n >> d, gap = gap0 * Math.sqrt(d / D), xs = [];
+      for (let i = 0; i < n; i++) xs.push(i * pitch + Math.floor(i / size) * gap);
+      const w = xs[n - 1] + pitch; return xs.map(x => x + (W - w) / 2);
+    };
+    const groupsAt = (d, sorted) => {
+      const size = n >> d, g = [];
+      for (let s = 0; s < n; s += size) { const a = vals.slice(s, s + size); g.push(sorted ? a.sort((p, q) => p - q) : a); }
+      return g.flat();
+    };
+    const plan = [];                                          // [depth, sorted?] per row, top to bottom
+    for (let d = 0; d <= D; d++) plan.push([d, false]);
+    for (let d = D - 1; d >= 0; d--) plan.push([d, true]);
+    const centers = [];
+    plan.forEach(([d, sorted], r) => {
+      const xs = layout(d), row = d === D ? vals : groupsAt(d, sorted), base = yTop + (r + 1) * rowH - rowH * 0.12;
+      const last = r === rows - 1, size = n >> d, cs = [];
+      row.forEach((v, i) => {
+        const h = barMax * (0.12 + 0.88 * v / n);
+        const fill = last ? pal.ink[0] : sorted ? pal.ink[1] : (r === 0 ? pal.ink[2] : pal.ink[3]);
+        out.push(`<rect x="${xs[i].toFixed(1)}" y="${(base - h).toFixed(1)}" width="${(pitch * 0.7).toFixed(1)}" height="${h.toFixed(1)}" fill="${fill}"/>`);
+      });
+      for (let s = 0; s < n; s += size) cs.push([(xs[s] + xs[s + size - 1] + pitch * 0.7) / 2, base]);
+      centers.push({ cs, top: base - barMax - 10 * k, base: base + 8 * k });
+    });
+    for (let r = 0; r + 1 < rows; r++) {                       // connectors between a group and its halves / merge
+      const A = centers[r], B = centers[r + 1], down = A.cs.length < B.cs.length;
+      const parents = down ? A.cs : B.cs, kids = down ? B.cs : A.cs;
+      kids.forEach((c, i) => {
+        const p = parents[Math.floor(i / 2)], y1 = A.base, y2 = B.top;
+        const [x1, x2] = down ? [p[0], c[0]] : [c[0], p[0]];
+        out.push(`<path d="M${x1.toFixed(1)} ${y1.toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}" stroke="${pal.ink[2]}" stroke-width="${5 * k}" fill="none" stroke-linecap="round"/>`);
+      });
+    }
   } else throw new Error(`unknown cover art "${kind}" (choose: ${ARTS.join(', ')})`);
   return out.join('\n');
 }

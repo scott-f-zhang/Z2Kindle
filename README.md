@@ -193,7 +193,7 @@ metadata:                      # embedded in the EPUB; every field optional
 
 cover:
   style: abstract              # plain | figures | abstract
-  art: mosaic                  # abstract: flow | contours | mosaic | orbits | network | circuit | lanes | tree
+  art: mosaic                  # abstract: flow | contours | mosaic | orbits | network | circuit | lanes | tree | merge
   palette: mono                # mono | ink | forest | dusk | [list of colours]
   heading: Machine Learning
   subheading: Reading Notes
@@ -234,7 +234,7 @@ The cover is sized to the device screen, in one of three styles:
 |---|---|
 | `plain` (default) | Black-on-white title page with the chapter list; long lists switch to two columns |
 | `figures` | Title plus a collage of slide figures. `figures: auto` picks one figure from each chapter; or give a list of image paths. `count: 1–9` sets how many |
-| `abstract` | Generative art under a title card. `art` picks the pattern (`flow`, `contours`, `mosaic`, `orbits`, `network`, `circuit`, `lanes`, `tree`), `palette` the colours, and a different `seed` number gives a new variation |
+| `abstract` | Generative art under a title card. `art` picks the pattern (`flow`, `contours`, `mosaic`, `orbits`, `network`, `circuit`, `lanes`, `tree`, `merge`), `palette` the colours, and a different `seed` number gives a new variation |
 
 Preview the abstract arts side by side, then put the one you like in `cover.art`:
 

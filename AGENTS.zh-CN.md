@@ -167,7 +167,7 @@ node build/build.js "$P" --web
 
 - **网页预览**：用 `python3 -m http.server --directory "$P/work/web/main"` 打开，用竖屏尺寸查看。抽查公式、每种版式的图各一张，以及一个长表格。
 - **EPUB**：解压后，对每个 `*.xhtml` 做 XML 解析；再检查 `EPUB/content.opf` 里的书名、作者和标识符是否正确。
-- **封面**：如果用户在意封面，运行 `node build/cover.js "$P" --gallery --style abstract`（六种抽象图案；去掉 `--style abstract` 就渲染全部样式），把 `work/covers/<版本>/contact.png` 给用户看。
+- **封面**：如果用户在意封面，运行 `node build/cover.js "$P" --gallery --style abstract`（全部抽象图案；去掉 `--style abstract` 就渲染全部样式），把 `work/covers/<版本>/contact.png` 给用户看。
 - **向用户汇报**：
   - 给出 `output/` 里各文件的路径；
   - 说明 EPUB 要用 Send to Kindle 发送（USB 拷贝 EPUB 不行），并提醒先删掉设备上的旧版本；

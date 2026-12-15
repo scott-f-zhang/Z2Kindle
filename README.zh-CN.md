@@ -174,7 +174,7 @@ metadata:                      # 写进 EPUB 的书籍信息，全部可选
 
 cover:
   style: abstract              # plain | figures | abstract
-  art: mosaic                  # abstract：flow | contours | mosaic | orbits | network | circuit
+  art: mosaic                  # abstract：flow | contours | mosaic | orbits | network | circuit | lanes | tree
   palette: mono                # mono | ink | forest | dusk | [色值列表]
   heading: 机器学习
   subheading: 阅读笔记
@@ -211,9 +211,9 @@ editions:                      # 其他版本：只写和主版本不同的设�
 |---|---|
 | `plain`（默认） | 白底黑字标题页，附章节目录；章节多时自动分两栏 |
 | `figures` | 标题加一组幻灯片配图拼贴。`figures: auto` 会从各章自动挑图，也可以写成图片路径列表；`count: 1–9` 控制张数 |
-| `abstract` | 生成式抽象图案，上面压一张标题卡片。图案用 `art` 选（`flow`、`contours`、`mosaic`、`orbits`、`network`、`circuit`），配色用 `palette` 选，换一个 `seed` 数字就换一种变化 |
+| `abstract` | 生成式抽象图案，上面压一张标题卡片。图案用 `art` 选（`flow`、`contours`、`mosaic`、`orbits`、`network`、`circuit`、`lanes`、`tree`），配色用 `palette` 选，换一个 `seed` 数字就换一种变化 |
 
-先把六种抽象图案并排渲染出来比较，再把喜欢的那个写进 `cover.art`：
+先把各种抽象图案并排渲染出来比较，再把喜欢的那个写进 `cover.art`：
 
 ```bash
 make covers P=~/books/ml-final COVER_ARGS="--style abstract"   # 对比图在 work/covers/<版本>/contact.png
@@ -309,7 +309,7 @@ $$
 | `python3 -I tools/figtool.py <project> crop <stem> <页码> x0 y0 x1 y1 <名字>` | 按预览图坐标裁图，保存到 `figs/<stem>/` |
 | `make check P=… [E=…]` | 校验笔记 |
 | `make build P=… [E=…]` | 构建 EPUB 到 `output/`（`BUILD_ARGS=--web` 同时生成网页预览） |
-| `make covers P=… [E=…]` | 渲染全部封面样式用来比较（`COVER_ARGS="--style abstract"` 只渲染六种抽象图案） |
+| `make covers P=… [E=…]` | 渲染全部封面样式用来比较（`COVER_ARGS="--style abstract"` 只渲染抽象图案） |
 | `make demo` / `make clean-demo` | 跑示例 / 清理示例生成的文件 |
 
 ## 仓库结构

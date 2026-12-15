@@ -215,7 +215,7 @@ lists each failing formula. Fix those formulas in the notes and rebuild.
 - **EPUB**: unzip it and XML-parse every `*.xhtml` file. Then check that `EPUB/content.opf`
   contains the expected title, author and identifier.
 - **Cover**: if the user cares about it, run `node build/cover.js "$P" --gallery --style abstract`
-  (the six abstract arts; drop `--style abstract` for every style) and show them
+  (all the abstract arts; drop `--style abstract` for every style) and show them
   `work/covers/<edition>/contact.png`.
 - **Report to the user**: give the paths of the files in `output/`. Tell them the EPUB has to be
   sent with Send to Kindle (copying an EPUB over USB does not work), and that they should delete

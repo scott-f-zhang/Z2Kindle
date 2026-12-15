@@ -1,18 +1,18 @@
 // Cover generator, sized to the device screen. Three styles (book.yaml `cover.style`):
 //   plain     black-on-white title page with the chapter list (default)
 //   figures   title + a collage of figures from the notes (auto-picked or listed)
-//   abstract  title card over generative art: flow | contours | mosaic | orbits | network | circuit
+//   abstract  title card over generative art: flow | contours | mosaic | orbits | network | circuit | lanes | tree
 // Used by build_epub.js; can also run alone:
 //   node build/cover.js <project> [--edition E] [--style S] [--art A] [--seed N]
 //        [--palette P] [--count N] [--out file.png]
 //   node build/cover.js <project> --gallery     # render every style/art into work/covers/<edition>/ + contact.png
-//   node build/cover.js <project> --gallery --style abstract   # only the generative arts (3 x 2 sheet)
+//   node build/cover.js <project> --gallery --style abstract   # only the generative arts
 const fs = require('fs');
 const path = require('path');
 const { Resvg } = require('@resvg/resvg-js');
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const ARTS = ['flow', 'contours', 'mosaic', 'orbits', 'network', 'circuit'];
+const ARTS = ['flow', 'contours', 'mosaic', 'orbits', 'network', 'circuit', 'lanes', 'tree'];
 const PALETTES = {
   mono:   { bg: '#f4f4f1', ink: ['#111111', '#3a3a3a', '#6b6b6b', '#9d9d9d', '#cfcfcf'] },
   ink:    { bg: '#f3efe6', ink: ['#1d3557', '#457b9d', '#a8dadc', '#e63946', '#2a2a2a'] },
@@ -304,6 +304,85 @@ function art(kind, X) {
       out.push(`<rect x="${i0 * g}" y="${j0 * g}" width="${w * g}" height="${h * g}" rx="${8 * k}" fill="${pal.ink[0]}"/>`);
       out.push(`<circle cx="${(i0 + 0.7) * g}" cy="${(j0 + 0.7) * g}" r="${10 * k}" fill="${pal.bg}"/>`);
     });
+  } else if (kind === 'lanes') {
+    // SIMT lanes, drawn only with vertical parallel lines: lines come in warps of 16 lanes;
+    // lanes of a warp break at the same heights (lockstep issue); a divergent segment runs one
+    // part of the warp, then the other part; each warp stalls at its own times (latency hiding)
+    const lanes = 16, pitch = 11 * k, lw = 4.5 * k, gap = 46 * k, warpW = lanes * pitch;
+    const nWarp = Math.floor((W + gap) / (warpW + gap)), x0 = (W - (nWarp * (warpW + gap) - gap)) / 2;
+    for (let w = 0; w < nWarp; w++) {
+      const shade = rand() < 0.3 ? pal.ink[1] : pal.ink[0], segs = [], ghost = [];
+      let y = -rand() * 400 * k;
+      while (y < H) {
+        const len = (60 + rand() * 170) * k;
+        const r = rand();
+        if (r < 0.18) {                                        // divergence: mask, then its complement
+          const split = 2 + Math.floor(rand() * (lanes - 3)), len2 = (50 + rand() * 120) * k;
+          for (let l = 0; l < lanes; l++) (l < split ? segs : ghost).push([l, y, y + len]);
+          for (let l = 0; l < lanes; l++) (l < split ? ghost : segs).push([l, y + len + 14 * k, y + len + 14 * k + len2]);
+          y += len + len2 + 28 * k;
+        } else {
+          for (let l = 0; l < lanes; l++) segs.push([l, y, y + len]);
+          y += len + (r < 0.42 ? (90 + rand() * 260) * k : 14 * k); // long stall, or next instruction
+        }
+      }
+      const d = a => a.map(([l, a0, a1]) => `M${(x0 + w * (warpW + gap) + l * pitch + pitch / 2).toFixed(1)} ${a0.toFixed(1)}V${a1.toFixed(1)}`).join('');
+      if (ghost.length) out.push(`<path d="${d(ghost)}" stroke="${pal.ink[3]}" stroke-width="${lw * 0.45}" opacity="0.6"/>`);
+      out.push(`<path d="${d(segs)}" stroke="${shade}" stroke-width="${lw}"/>`);
+    }
+  } else if (kind === 'tree') {
+    // a game / search tree growing from under the title card: MAX (▲) and MIN (▽) layers alternate,
+    // leaves are terminal states; alpha-beta cuts leave dashed ghost stubs; one principal line is bold
+    const D = 4, yTop = H * 0.47, yBot = H - 340 * k;
+    let root, nLeaf, best = null;
+    for (let tries = 0; tries < 400; tries++) {
+      let leaves = 0;
+      const grow = (d, cut) => {
+        const n = { d, cut, kids: [] };
+        if (d < D && !cut) {
+          const b = d === 0 ? 3 : rand() < 0.35 ? 3 : 2;
+          for (let i = 0; i < b; i++) n.kids.push(grow(d + 1, d >= 1 && i > 0 && rand() < 0.25));
+        }
+        if (!n.kids.length) leaves++;
+        return n;
+      };
+      const t = grow(0, false), score = Math.abs(leaves - 22);
+      if (!best || score < best[0]) best = [score, t, leaves];
+      if (score <= 3) break;
+    }
+    [, root, nLeaf] = best;
+    const step = (W * 0.9) / nLeaf; let li = 0;
+    const place = n => {
+      n.y = yTop + (yBot - yTop) * n.d / D;
+      if (!n.kids.length) n.x = W * 0.05 + step * (li++ + 0.5);
+      else { n.kids.forEach(place); n.x = n.kids.reduce((z, c) => z + c.x, 0) / n.kids.length; }
+    };
+    place(root);
+    for (let n = root; n; ) {                                   // principal variation
+      n.pv = true; const live = n.kids.filter(c => !c.cut); n = live.length ? pick(live) : null;
+    }
+    const r = Math.min(34 * k, step * 0.36), edges = [], nodes = [];
+    const walk = n => n.kids.forEach(c => {
+      const pv = n.pv && c.pv, x1 = n.x.toFixed(1), y1 = n.y.toFixed(1), x2 = c.x.toFixed(1), y2 = c.y.toFixed(1);
+      edges.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c.cut ? pal.ink[3] : pv ? pal.ink[0] : pal.ink[1]}" stroke-width="${(pv ? 14 : c.cut ? 4 : 6) * k}"${c.cut ? ` stroke-dasharray="${12 * k} ${9 * k}"` : ''} stroke-linecap="round"/>`);
+      if (c.cut) {                                              // pruning mark across the cut edge
+        const mx = (n.x + c.x) / 2, my = (n.y + c.y) / 2, s = 14 * k;
+        edges.push(`<path d="M${mx - s} ${my - s}L${mx + s} ${my + s}M${mx + s} ${my - s}L${mx - s} ${my + s}" stroke="${pal.ink[0]}" stroke-width="${5 * k}" stroke-linecap="round"/>`);
+      }
+      walk(c);
+    });
+    walk(root);
+    const draw = n => {
+      const x = n.x, y = n.y, leaf = !n.kids.length && !n.cut;
+      const sw = 5 * k, fillMax = n.pv ? pal.ink[0] : pal.ink[1];
+      if (n.cut) nodes.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(r * 0.55).toFixed(1)}" fill="${pal.bg}" stroke="${pal.ink[3]}" stroke-width="${sw}" stroke-dasharray="${6 * k} ${5 * k}"/>`);
+      else if (leaf) nodes.push(`<rect x="${(x - r * 0.7).toFixed(1)}" y="${(y - r * 0.7).toFixed(1)}" width="${(r * 1.4).toFixed(1)}" height="${(r * 1.4).toFixed(1)}" fill="${n.pv ? pal.ink[0] : pal.ink[3]}" stroke="${pal.ink[0]}" stroke-width="${sw}"/>`);
+      else if (n.d % 2 === 0) nodes.push(`<path d="M${x} ${y - r}L${x + r * 1.1} ${y + r * 0.8}L${x - r * 1.1} ${y + r * 0.8}Z" fill="${fillMax}" stroke="${pal.ink[0]}" stroke-width="${sw}" stroke-linejoin="round"/>`);
+      else nodes.push(`<path d="M${x} ${y + r}L${x + r * 1.1} ${y - r * 0.8}L${x - r * 1.1} ${y - r * 0.8}Z" fill="${n.pv ? pal.ink[2] : pal.bg}" stroke="${pal.ink[0]}" stroke-width="${sw}" stroke-linejoin="round"/>`);
+      n.kids.forEach(draw);
+    };
+    draw(root);
+    out.push(...edges, ...nodes);
   } else throw new Error(`unknown cover art "${kind}" (choose: ${ARTS.join(', ')})`);
   return out.join('\n');
 }
@@ -336,7 +415,7 @@ function gallery(p, chapterFiles, dir, opts = {}) {
   const variants = onlyAbstract ? abstracts
     : [['plain', {}], ['figures', { style: 'figures' }], ['figures-3', { style: 'figures', count: 3 }], ...abstracts];
   const files = variants.map(([name, o]) => [name, renderCover(p, chapterFiles, path.join(dir, `${name}.png`), { ...opts, ...o })]);
-  const [W, H] = p.device.screen || [1980, 2640], tw = 360, th = Math.round(tw * H / W), cols = onlyAbstract ? 3 : 4, rows = Math.ceil(files.length / cols);
+  const [W, H] = p.device.screen || [1980, 2640], tw = 360, th = Math.round(tw * H / W), cols = 4, rows = Math.ceil(files.length / cols);
   const cells = files.map(([name, f], i) => {
     const x = 30 + (i % cols) * (tw + 30), y = 30 + Math.floor(i / cols) * (th + 80);
     return `<image x="${x}" y="${y}" width="${tw}" height="${th}" xlink:href="data:image/png;base64,${fs.readFileSync(f).toString('base64')}"/><rect x="${x}" y="${y}" width="${tw}" height="${th}" fill="none" stroke="#999"/><text x="${x + tw / 2}" y="${y + th + 44}" font-family="Helvetica, Arial, sans-serif" font-size="28" text-anchor="middle">${name}</text>`;

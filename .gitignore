@@ -11,3 +11,4 @@ examples/demo/sources/
 examples/demo/figs/
 # your own book projects: keep them outside the repo or list them here
 projects/
+books/

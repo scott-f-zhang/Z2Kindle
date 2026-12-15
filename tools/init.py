@@ -30,7 +30,7 @@ cover:
   style: plain              # plain | figures | abstract   (preview all: make covers P=<project>)
   # figures: auto           # figures style: auto-pick from the notes, or a list of image paths
   # count: 6                # figures style: how many tiles (1-9)
-  # art: mosaic             # abstract style: flow | contours | mosaic | orbits | network | circuit
+  # art: mosaic             # abstract style: flow | contours | mosaic | orbits | network | circuit | lanes | tree
   # palette: mono           # abstract style: mono | ink | forest | dusk | [list of hex colours]
   # seed: 1                 # abstract style: change to get a different variation
   heading: {title}
@@ -55,8 +55,8 @@ metadata:
 
 # chapters: [stem1, stem2]  # optional explicit order (default: natural sort by first number)
 # parts:                    # optional part divider pages, e.g. two sets of decks in one book
-#   - {title: "Part I", first: stem1, intro: front/part1.md}
-#   - {title: "Part II", first: stem5}
+#   - {{title: "Part I", first: stem1, intro: front/part1.md}}
+#   - {{title: "Part II", first: stem5}}
 
 # output_name: my-notes     # EPUB file name in output/ (default: the project folder name)
 web: false                  # true = also build the web preview into work/web/<edition>/

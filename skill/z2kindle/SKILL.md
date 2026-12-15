@@ -60,7 +60,7 @@ Pipeline (each stage is re-runnable):
    series, identifier). It is embedded in the EPUB, the author is printed on the cover.
 9. **Cover**: `cover.style` in book.yaml is `plain` (default), `figures` (collage of note
    figures, `figures: auto|[paths]`, `count`) or `abstract` (generative art: `art:
-   flow|contours|mosaic|orbits|network|circuit|lanes|tree|merge|mesh`, `palette`, `seed`). If the user cares about the cover, run
+   flow|contours|mosaic|orbits|network|circuit|lanes|tree|merge|mesh|pointers`, `palette`, `seed`). If the user cares about the cover, run
    `node $TK/build/cover.js <project> --gallery --style abstract` (all abstract arts; omit `--style abstract`
    for every style) and show them `work/covers/<edition>/contact.png`
    to choose; `cover.image` overrides everything.

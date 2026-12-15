@@ -12,7 +12,7 @@ const path = require('path');
 const { Resvg } = require('@resvg/resvg-js');
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const ARTS = ['flow', 'contours', 'mosaic', 'orbits', 'network', 'circuit', 'lanes', 'tree', 'merge', 'mesh'];
+const ARTS = ['flow', 'contours', 'mosaic', 'orbits', 'network', 'circuit', 'lanes', 'tree', 'merge', 'mesh', 'pointers'];
 const PALETTES = {
   mono:   { bg: '#f4f4f1', ink: ['#111111', '#3a3a3a', '#6b6b6b', '#9d9d9d', '#cfcfcf'] },
   ink:    { bg: '#f3efe6', ink: ['#1d3557', '#457b9d', '#a8dadc', '#e63946', '#2a2a2a'] },
@@ -494,6 +494,74 @@ function art(kind, X) {
     faces.forEach(f => out.push(`<path d="M${pts(f.P.map(scr))}Z" fill="${shade(f.t)}" stroke="${pal.ink[0]}" stroke-width="${6 * k}" stroke-linejoin="round"/>`));
     const lp = scr(light), r = 26 * k;                       // the light, if it lands in view
     if (lp[1] > yTop + 60 * k && lp[1] < H - 300 * k) out.push(`<circle cx="${lp[0].toFixed(1)}" cy="${lp[1].toFixed(1)}" r="${r}" fill="${pal.bg}" stroke="${pal.ink[0]}" stroke-width="${5 * k}"/>`);
+  } else if (kind === 'pointers') {
+    // box-circle diagrams of a heap: a box is a location, the circle inside it its value; pointer
+    // values are dots with arrows to the location they hold. A linked list of three-field structs,
+    // an alias (two pointers into one int), a pointer to a pointer, a dangling reference (dashed
+    // box crossed out) and an unreachable garbage node (faded, dashed)
+    const yTop = H * 0.47, yBot = H - 320 * k, n = 4;
+    const cs = Math.min(W * 0.1, (yBot - yTop) / 7), pd = cs * 0.14, sw = 6 * k;
+    const ah = (x1, y1, x2, y2, col, w = sw) => {              // arrowhead at (x2, y2), pointing along the end tangent
+      const a = Math.atan2(y2 - y1, x2 - x1), L = 30 * k, s = 0.42;
+      return `<path d="M${x2.toFixed(1)} ${y2.toFixed(1)}L${(x2 - L * Math.cos(a - s)).toFixed(1)} ${(y2 - L * Math.sin(a - s)).toFixed(1)}L${(x2 - L * Math.cos(a + s)).toFixed(1)} ${(y2 - L * Math.sin(a + s)).toFixed(1)}Z" fill="${col}" stroke="${col}" stroke-width="${w * 0.5}" stroke-linejoin="round"/>`;
+    };
+    const arrows = [], boxes = [];
+    const arrow = (x1, y1, cx1, cy1, cx2, cy2, x2, y2, col = pal.ink[0], dash = false) => {
+      arrows.push(`<path d="M${x1.toFixed(1)} ${y1.toFixed(1)}C${cx1.toFixed(1)} ${cy1.toFixed(1)} ${cx2.toFixed(1)} ${cy2.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round"${dash ? ` stroke-dasharray="${16 * k} ${11 * k}"` : ''}/>`);
+      arrows.push(ah(cx2, cy2, x2, y2, col));
+    };
+    const cell = (x, y, v, o = {}) => {                       // v: 'val' | 'ptr' | 'null' | 'empty'
+      const s = o.s || cs, ink = o.faded ? pal.ink[3] : pal.ink[0], dash = o.dash ? ` stroke-dasharray="${14 * k} ${10 * k}"` : '';
+      boxes.push(`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${s.toFixed(1)}" height="${s.toFixed(1)}" fill="${pal.bg}" stroke="${ink}" stroke-width="${sw}"${dash}/>`);
+      const cx = x + s / 2, cy = y + s / 2, r = s * 0.3;
+      if (v !== 'empty') boxes.push(`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${v === 'val' ? (o.faded ? pal.ink[4] : pal.ink[2]) : pal.bg}" stroke="${ink}" stroke-width="${sw * 0.8}"/>`);
+      if (v === 'ptr') boxes.push(`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(r * 0.3).toFixed(1)}" fill="${ink}"/>`);
+      if (v === 'null') boxes.push(`<path d="M${(cx - r * 0.7).toFixed(1)} ${(cy + r * 0.7).toFixed(1)}L${(cx + r * 0.7).toFixed(1)} ${(cy - r * 0.7).toFixed(1)}" stroke="${ink}" stroke-width="${sw * 0.8}" stroke-linecap="round"/>`);
+      if (o.cross) boxes.push(`<path d="M${(x + s * 0.2).toFixed(1)} ${(y + s * 0.2).toFixed(1)}L${(x + s * 0.8).toFixed(1)} ${(y + s * 0.8).toFixed(1)}M${(x + s * 0.8).toFixed(1)} ${(y + s * 0.2).toFixed(1)}L${(x + s * 0.2).toFixed(1)} ${(y + s * 0.8).toFixed(1)}" stroke="${pal.ink[1]}" stroke-width="${sw}" stroke-linecap="round"/>`);
+      return { x, y, cx, cy, s };
+    };
+    const struct = (x, y, last, faded) => {                   // fields a (int), next (struct T *), b (int *)
+      const ink = faded ? pal.ink[3] : pal.ink[0];
+      boxes.push(`<rect x="${(x - pd).toFixed(1)}" y="${(y - pd).toFixed(1)}" width="${(cs + 2 * pd).toFixed(1)}" height="${(3 * cs + 2 * pd).toFixed(1)}" rx="${(pd * 1.2).toFixed(1)}" fill="${faded ? pal.bg : pal.ink[4]}" stroke="${ink}" stroke-width="${sw * 1.3}"${faded ? ` stroke-dasharray="${18 * k} ${12 * k}"` : ''}/>`);
+      const a = cell(x, y, 'val', { faded }), nx = cell(x, y + cs, last ? 'null' : 'ptr', { faded }), b = cell(x, y + 2 * cs, 'ptr', { faded });
+      return [a, b, nx];
+    };
+    // the list: n structs across the middle band, gently staggered
+    const span = W * 0.8, gap = (span - n * cs) / (n - 1), x0 = (W - span) / 2;
+    const yMid = yTop + cs * 1.55;
+    const nodes = Array.from({ length: n }, (_, i) => {
+      const x = x0 + i * (cs + gap), y = yMid + (i % 2 ? 1 : -1) * cs * 0.18 + (rand() - 0.5) * cs * 0.2;
+      return { x, y, f: struct(x, y, i === n - 1, false) };
+    });
+    nodes.forEach((nd, i) => {                                 // next pointers
+      if (i === n - 1) return;
+      const a = nd.f[2], b = nodes[i + 1];
+      arrow(a.cx, a.cy, a.cx + gap * 0.75, a.cy, b.x - gap * 0.6, b.y + cs * 0.5, b.x - pd - 4 * k, b.y + cs * 0.5);
+    });
+    // roots: list head, a second pointer into the list, and a pointer to the head pointer
+    const rootY = yTop - cs * 0.1, rs = cs * 0.75;
+    const head = cell(nodes[0].x + (cs - rs) / 2, rootY, 'ptr', { s: rs });
+    const mid = cell(nodes[2].x + (cs - rs) / 2, rootY, 'ptr', { s: rs });
+    const pp = cell((head.x + mid.x) / 2, rootY, 'ptr', { s: rs });
+    arrow(head.cx, head.cy, head.cx, head.cy + rs * 0.5, nodes[0].x + cs / 2, nodes[0].y - cs * 0.6, nodes[0].x + cs / 2, nodes[0].y - pd - 4 * k);
+    arrow(mid.cx, mid.cy, mid.cx, mid.cy + rs * 0.5, nodes[2].x + cs / 2, nodes[2].y - cs * 0.6, nodes[2].x + cs / 2, nodes[2].y - pd - 4 * k);
+    arrow(pp.cx, pp.cy, pp.cx - rs * 0.6, pp.cy - rs * 1.1, head.x + rs * 1.6, head.cy - rs * 0.9, head.x + rs + 4 * k, head.cy - rs * 0.15);
+    // ints on the bottom row: node 0 and node 1 alias one int; node 2 owns one; node 3 dangles
+    const iy = yBot - cs * 1.1;
+    const intA = cell((nodes[0].f[1].cx + nodes[1].f[1].cx) / 2 - cs / 2, iy, 'val');
+    const intB = cell(nodes[2].x, iy + cs * 0.05, 'val');
+    const dang = cell(nodes[3].x, iy, 'empty', { dash: true, cross: true });
+    const down = (src, dst, dx, col, dash) => arrow(src.cx, src.cy, src.cx, src.cy + cs * 0.9, dst.cx - dx, dst.y - cs * 0.7, dst.cx, dst.y - 4 * k, col, dash);
+    down(nodes[0].f[1], intA, -cs * 0.25);
+    down(nodes[1].f[1], intA, cs * 0.25);
+    down(nodes[2].f[1], intB, 0);
+    down(nodes[3].f[1], dang, cs * 0.2, pal.ink[1], true);
+    // garbage: an unreachable struct between the int row and the list, still pointing at an int
+    const gs = cs * 0.62, gx = (intA.x + intA.s + intB.x) / 2 - gs, gy = iy + cs * 0.35;
+    const gb = [cell(gx, gy, 'val', { s: gs, faded: true }), cell(gx + gs, gy, 'ptr', { s: gs, faded: true })];
+    boxes.unshift(`<rect x="${(gx - pd).toFixed(1)}" y="${(gy - pd).toFixed(1)}" width="${(2 * gs + 2 * pd).toFixed(1)}" height="${(gs + 2 * pd).toFixed(1)}" rx="${pd.toFixed(1)}" fill="${pal.bg}" stroke="${pal.ink[3]}" stroke-width="${sw * 1.2}" stroke-dasharray="${18 * k} ${12 * k}"/>`);
+    arrow(gb[1].cx, gb[1].cy, gb[1].cx + gs * 0.5, gb[1].cy - gs * 0.9, intB.x - gs * 0.7, intB.cy - gs * 0.4, intB.x - 4 * k, intB.cy, pal.ink[3]);
+    out.push(...boxes, ...arrows);
   } else throw new Error(`unknown cover art "${kind}" (choose: ${ARTS.join(', ')})`);
   return out.join('\n');
 }

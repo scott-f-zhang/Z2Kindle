@@ -193,7 +193,7 @@ metadata:                      # embedded in the EPUB; every field optional
 
 cover:
   style: abstract              # plain | figures | abstract
-  art: mosaic                  # abstract: flow | contours | mosaic | orbits | network | circuit | lanes | tree | merge
+  art: mosaic                  # abstract: flow | contours | mosaic | orbits | network | circuit | lanes | tree | merge | mesh
   palette: mono                # mono | ink | forest | dusk | [list of colours]
   heading: Machine Learning
   subheading: Reading Notes

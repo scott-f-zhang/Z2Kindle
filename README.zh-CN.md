@@ -174,7 +174,7 @@ metadata:                      # 写进 EPUB 的书籍信息，全部可选
 
 cover:
   style: abstract              # plain | figures | abstract
-  art: mosaic                  # abstract：flow | contours | mosaic | orbits | network | circuit | lanes | tree | merge
+  art: mosaic                  # abstract：flow | contours | mosaic | orbits | network | circuit | lanes | tree | merge | mesh
   palette: mono                # mono | ink | forest | dusk | [色值列表]
   heading: 机器学习
   subheading: 阅读笔记

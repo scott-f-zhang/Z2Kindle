@@ -1,7 +1,7 @@
 // Cover generator, sized to the device screen. Three styles (book.yaml `cover.style`):
 //   plain     black-on-white title page with the chapter list (default)
 //   figures   title + a collage of figures from the notes (auto-picked or listed)
-//   abstract  title card over generative art: flow | contours | mosaic | orbits | network | circuit | lanes | tree | merge
+//   abstract  title card over generative art: flow | contours | mosaic | orbits | network | circuit | lanes | tree | merge | mesh
 // Used by build_epub.js; can also run alone:
 //   node build/cover.js <project> [--edition E] [--style S] [--art A] [--seed N]
 //        [--palette P] [--count N] [--out file.png]
@@ -12,7 +12,7 @@ const path = require('path');
 const { Resvg } = require('@resvg/resvg-js');
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const ARTS = ['flow', 'contours', 'mosaic', 'orbits', 'network', 'circuit', 'lanes', 'tree', 'merge'];
+const ARTS = ['flow', 'contours', 'mosaic', 'orbits', 'network', 'circuit', 'lanes', 'tree', 'merge', 'mesh'];
 const PALETTES = {
   mono:   { bg: '#f4f4f1', ink: ['#111111', '#3a3a3a', '#6b6b6b', '#9d9d9d', '#cfcfcf'] },
   ink:    { bg: '#f3efe6', ink: ['#1d3557', '#457b9d', '#a8dadc', '#e63946', '#2a2a2a'] },
@@ -425,6 +425,75 @@ function art(kind, X) {
         out.push(`<path d="M${x1.toFixed(1)} ${y1.toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}" stroke="${pal.ink[2]}" stroke-width="${5 * k}" fill="none" stroke-linecap="round"/>`);
       });
     }
+  } else if (kind === 'mesh') {
+    // a tiny 3D scene: flat-shaded cubes on a perspective floor grid, lit by a point light that
+    // casts projected shadows; back faces are culled and faces painted back to front
+    const yTop = H * 0.45, yBot = H - 300 * k;
+    const sub = (a, b) => a.map((v, i) => v - b[i]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const norm = a => { const l = Math.hypot(...a); return a.map(v => v / l); };
+    const eye = [1.5, 7.5, 17], at = [0, 0.8, 0];
+    const wv = norm(sub(eye, at)), uv = norm(cross([0, 1, 0], wv)), vv = cross(wv, uv);
+    const cam = p => { const d = sub(p, eye); return [dot(d, uv), dot(d, vv), dot(d, wv)]; };
+    const proj = p => { const c = cam(p); return [c[0] / -c[2], c[1] / -c[2], -c[2]]; };
+    const light = [-7 + rand() * 2, 11, 7];
+    const cubes = [], spots = [[-2.2, 0.4], [2.0, -2.2], [1.9, 2.4]];
+    [1.35, 0.95, 0.7].forEach((s, i) => {
+      const x = spots[i][0] + (rand() - 0.5) * 0.6, z = spots[i][1] + (rand() - 0.5) * 0.6;
+      const a = rand() * Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a);
+      const V = [];
+      for (const dx of [-1, 1]) for (const dy of [-1, 1]) for (const dz of [-1, 1])
+        V.push([x + s * (dx * ca + dz * sa), s + s * dy, z + s * (-dx * sa + dz * ca)]);
+      cubes.push({ V, c: [x, s, z] });
+    });
+    const FACES = [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]];
+    const shadowOf = P => { const t = light[1] / (light[1] - P[1]); return [light[0] + (P[0] - light[0]) * t, 0, light[2] + (P[2] - light[2]) * t]; };
+    const hull = pts => {                                    // monotone chain, 2D
+      const s = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+      const lo = [], up = [];
+      for (const p of s) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+      for (const p of s.reverse()) { while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+      return lo.slice(0, -1).concat(up.slice(0, -1));
+    };
+    // fit the cubes and their shadows into the art area
+    const all = cubes.flatMap(cb => cb.V.concat(cb.V.map(shadowOf))).map(proj);
+    const xs = all.map(p => p[0]), ys = all.map(p => p[1]);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const S = Math.min(W * 0.84 / (x1 - x0), (yBot - yTop - 80 * k) / (y1 - y0));
+    const ox = W / 2 - S * (x0 + x1) / 2, oy = (yTop + 80 * k + yBot) / 2 + S * (y0 + y1) / 2;
+    const scr = p => { const q = proj(p); return [ox + S * q[0], oy - S * q[1]]; };
+    const pts = a => a.map(p => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('L');
+    const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+    const [dk, lt] = [hex(pal.ink[0]), hex(pal.ink[4] || pal.bg)];
+    const shade = t => '#' + dk.map((v, i) => Math.round(v + (lt[i] - v) * t).toString(16).padStart(2, '0')).join('');
+    const grid = [];                                         // floor grid, clipped in front of the eye
+    const seg = (a, b) => {
+      const ca = cam(a)[2], cb = cam(b)[2], near = -1.5;
+      if (ca > near && cb > near) return;
+      if (ca > near) a = a.map((v, i) => v + (b[i] - v) * (ca - near) / (ca - cb));
+      if (cb > near) b = b.map((v, i) => v + (a[i] - v) * (cb - near) / (cb - ca));
+      let [p, q] = [scr(a), scr(b)];                         // keep the part below yTop (screen space)
+      if (p[1] < yTop && q[1] < yTop) return;
+      if (p[1] < yTop) p = [p[0] + (q[0] - p[0]) * (yTop - p[1]) / (q[1] - p[1]), yTop];
+      if (q[1] < yTop) q = [q[0] + (p[0] - q[0]) * (yTop - q[1]) / (p[1] - q[1]), yTop];
+      grid.push(`M${pts([p, q])}`);
+    };
+    for (let g = -14; g <= 14; g++) { seg([g, 0, -30], [g, 0, 12]); }
+    for (let g = -30; g <= 12; g++) { seg([-14, 0, g], [14, 0, g]); }
+    out.push(`<path d="${grid.join('')}" stroke="${pal.ink[3]}" stroke-width="${3 * k}" fill="none"/>`);
+    cubes.forEach(cb => out.push(`<path d="M${pts(hull(cb.V.map(shadowOf).map(scr)))}Z" fill="${pal.ink[2]}" opacity="0.55"/>`));
+    const faces = [];
+    cubes.forEach(cb => FACES.forEach(f => {
+      const P = f.map(i => cb.V[i]), ctr = P.reduce((a, p) => a.map((v, i) => v + p[i] / 4), [0, 0, 0]);
+      const n = norm(sub(ctr, cb.c));
+      if (dot(n, sub(eye, ctr)) <= 0) return;                // back-face culling
+      const lam = Math.max(0, dot(n, norm(sub(light, ctr))));
+      faces.push({ P, depth: Math.hypot(...sub(ctr, eye)), t: 0.2 + 0.8 * lam });
+    }));
+    faces.sort((a, b) => b.depth - a.depth);                 // painter's algorithm
+    faces.forEach(f => out.push(`<path d="M${pts(f.P.map(scr))}Z" fill="${shade(f.t)}" stroke="${pal.ink[0]}" stroke-width="${6 * k}" stroke-linejoin="round"/>`));
+    const lp = scr(light), r = 26 * k;                       // the light, if it lands in view
+    if (lp[1] > yTop + 60 * k && lp[1] < H - 300 * k) out.push(`<circle cx="${lp[0].toFixed(1)}" cy="${lp[1].toFixed(1)}" r="${r}" fill="${pal.bg}" stroke="${pal.ink[0]}" stroke-width="${5 * k}"/>`);
   } else throw new Error(`unknown cover art "${kind}" (choose: ${ARTS.join(', ')})`);
   return out.join('\n');
 }

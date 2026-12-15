@@ -12,7 +12,7 @@ const path = require('path');
 const { Resvg } = require('@resvg/resvg-js');
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const ARTS = ['flow', 'contours', 'mosaic', 'orbits', 'network', 'circuit', 'lanes', 'tree', 'merge', 'mesh', 'pointers'];
+const ARTS = ['flow', 'contours', 'mosaic', 'orbits', 'network', 'circuit', 'lanes', 'tree', 'merge', 'mesh', 'pointers', 'pipeline'];
 const PALETTES = {
   mono:   { bg: '#f4f4f1', ink: ['#111111', '#3a3a3a', '#6b6b6b', '#9d9d9d', '#cfcfcf'] },
   ink:    { bg: '#f3efe6', ink: ['#1d3557', '#457b9d', '#a8dadc', '#e63946', '#2a2a2a'] },
@@ -562,6 +562,60 @@ function art(kind, X) {
     boxes.unshift(`<rect x="${(gx - pd).toFixed(1)}" y="${(gy - pd).toFixed(1)}" width="${(2 * gs + 2 * pd).toFixed(1)}" height="${(gs + 2 * pd).toFixed(1)}" rx="${pd.toFixed(1)}" fill="${pal.bg}" stroke="${pal.ink[3]}" stroke-width="${sw * 1.2}" stroke-dasharray="${18 * k} ${12 * k}"/>`);
     arrow(gb[1].cx, gb[1].cy, gb[1].cx + gs * 0.5, gb[1].cy - gs * 0.9, intB.x - gs * 0.7, intB.cy - gs * 0.4, intB.x - 4 * k, intB.cy, pal.ink[3]);
     out.push(...boxes, ...arrows);
+  } else if (kind === 'pipeline') {
+    // a five-stage pipeline diagram (instructions down, clock cycles across) in the textbook
+    // glyphs: instruction memory, register file (right half shaded = read, left half = write),
+    // ALU, data memory. A load-use bubble delays the later instructions by one cycle; forwarding
+    // arrows run from one instruction's ALU / memory output into the next one's ALU input.
+    // A clock square wave runs across the top.
+    const yTop = H * 0.47, yBot = H - 300 * k, m = 90 * k, n = 5, slots = 10;
+    const sw = (W - 2 * m) / slots, rh = (yBot - yTop - 90 * k) / n, g = Math.min(sw * 0.9, rh * 0.74), lw = 6 * k;
+    const ink = pal.ink[0], under = [], glyphs = [], fwd = [];
+    const clk = []; for (let s = 0; s <= slots; s++) { const x = m + s * sw; clk.push(`${s ? 'L' : 'M'}${x.toFixed(1)} ${(yTop + 50 * k).toFixed(1)}V${(yTop).toFixed(1)}H${(x + sw / 2).toFixed(1)}V${(yTop + 50 * k).toFixed(1)}`); }
+    under.push(`<path d="${clk.join('')}H${(W - m).toFixed(1)}" fill="none" stroke="${pal.ink[1]}" stroke-width="${4 * k}" stroke-linejoin="round"/>`);
+    for (let s = 0; s <= slots; s++) under.push(`<path d="M${(m + s * sw).toFixed(1)} ${(yTop + 70 * k).toFixed(1)}V${(yBot).toFixed(1)}" stroke="${pal.ink[3]}" stroke-width="${2.5 * k}" stroke-dasharray="${10 * k} ${12 * k}"/>`);
+    const mem = (cx, cy, shade) => glyphs.push(`<rect x="${(cx - g * 0.32).toFixed(1)}" y="${(cy - g * 0.42).toFixed(1)}" width="${(g * 0.64).toFixed(1)}" height="${(g * 0.84).toFixed(1)}" fill="${shade ? pal.ink[2] : pal.bg}" stroke="${ink}" stroke-width="${lw}"/>`);
+    const reg = (cx, cy, half) => {                             // half: 'r' read (right shaded) | 'w' write (left shaded)
+      const w = g * 0.36, h = g * 0.84, x = cx - w / 2, y = cy - h / 2;
+      glyphs.push(`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${pal.bg}" stroke="${ink}" stroke-width="${lw}"/>`);
+      glyphs.push(`<rect x="${(half === 'r' ? cx : x).toFixed(1)}" y="${y.toFixed(1)}" width="${(w / 2).toFixed(1)}" height="${h.toFixed(1)}" fill="${pal.ink[2]}" stroke="${ink}" stroke-width="${lw}"/>`);
+    };
+    const alu = (cx, cy) => {                                   // the notched ALU outline
+      const w = g * 0.46, h = g * 0.9, x = cx - w / 2, y = cy - h / 2;
+      const pts = [[x, y], [x + w, y + h * 0.28], [x + w, y + h * 0.72], [x, y + h], [x, y + h * 0.6], [x + w * 0.3, y + h * 0.5], [x, y + h * 0.4]];
+      glyphs.push(`<path d="M${pts.map(([a, b]) => `${a.toFixed(1)} ${b.toFixed(1)}`).join('L')}Z" fill="${pal.ink[4]}" stroke="${ink}" stroke-width="${lw}" stroke-linejoin="round"/>`);
+      return { xin: x, xout: x + w, y: cy };
+    };
+    const rows = [];
+    for (let r = 0; r < n; r++) {
+      const cy = yTop + 90 * k + (r + 0.5) * rh;
+      let start = r + (r >= 2 ? 1 : 0); const t = [];                 // slot of each stage
+      for (let s = 0; s < 5; s++) t.push(start + s + (r === 1 && s >= 2 ? 1 : 0));
+      const X = s => m + (t[s] + 0.5) * sw;
+      under.push(`<path d="M${X(0).toFixed(1)} ${cy.toFixed(1)}H${X(4).toFixed(1)}" stroke="${ink}" stroke-width="${lw}"/>`);
+      mem(X(0), cy, false); reg(X(1), cy, 'r'); const a = alu(X(2), cy); mem(X(3), cy, r === 0); reg(X(4), cy, 'w');
+      for (let s = 0; s < 4; s++) if (t[s + 1] - t[s] === 1) {      // pipeline registers between stages
+        const x = m + (t[s] + 1) * sw;
+        glyphs.push(`<rect x="${(x - 5 * k).toFixed(1)}" y="${(cy - g * 0.5).toFixed(1)}" width="${(10 * k).toFixed(1)}" height="${g.toFixed(1)}" fill="${pal.ink[1]}"/>`);
+      }
+      if (r === 1) {                                              // the load-use bubble
+        const bx = m + (t[1] + 1.5) * sw;
+        glyphs.push(`<circle cx="${bx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(g * 0.34).toFixed(1)}" fill="${pal.bg}" stroke="${pal.ink[1]}" stroke-width="${lw}" stroke-dasharray="${12 * k} ${9 * k}"/>`);
+      }
+      rows.push({ cy, X, a, t });
+    }
+    const curve = (x1, y1, x2, y2) => {
+      const c1 = [x1 + sw * 0.25, y1 + (y2 - y1) * 0.55], c2 = [x2 - sw * 0.35, y2 - (y2 - y1) * 0.15];
+      fwd.push(`<path d="M${x1.toFixed(1)} ${y1.toFixed(1)}C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="${ink}" stroke-width="${lw * 1.2}" stroke-linecap="round"/>`);
+      const a = Math.atan2(y2 - c2[1], x2 - c2[0]), L = 30 * k, s = 0.42;
+      fwd.push(`<path d="M${x2.toFixed(1)} ${y2.toFixed(1)}L${(x2 - L * Math.cos(a - s)).toFixed(1)} ${(y2 - L * Math.sin(a - s)).toFixed(1)}L${(x2 - L * Math.cos(a + s)).toFixed(1)} ${(y2 - L * Math.sin(a + s)).toFixed(1)}Z" fill="${ink}"/>`);
+      fwd.push(`<circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="${(9 * k).toFixed(1)}" fill="${ink}"/>`);
+    };
+    const R = rows;
+    curve(R[0].X(3) + g * 0.32, R[0].cy + g * 0.2, R[1].a.xin, R[1].cy - g * 0.22);   // MEM -> EX after the bubble
+    curve(R[1].a.xout, R[1].cy + g * 0.1, R[2].a.xin, R[2].cy - g * 0.22);           // EX/MEM -> EX
+    curve(R[2].X(3) + g * 0.32, R[2].cy + g * 0.2, R[4].a.xin, R[4].cy - g * 0.22);  // MEM/WB -> EX, two rows down
+    out.push(...under, ...glyphs, ...fwd);
   } else throw new Error(`unknown cover art "${kind}" (choose: ${ARTS.join(', ')})`);
   return out.join('\n');
 }

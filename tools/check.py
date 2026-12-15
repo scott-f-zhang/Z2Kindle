@@ -78,7 +78,7 @@ def check_chapter(p, stem, text, args, t2s):
     if args.baseline:
         base_f = os.path.join(args.baseline, stem + '.md')
         if os.path.exists(base_f):
-            base = open(base_f, encoding='utf-8').read()
+            base = FENCED_CODE.sub("", open(base_f, encoding='utf-8').read())   # strip code like the chapter: "$$t5" in code is no formula
             nt = norm(text)
             lost = [m for m in re.findall(r'\$\$([\s\S]*?)\$\$', base) if norm(m) not in nt]
             if lost:

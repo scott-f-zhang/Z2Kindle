@@ -12,7 +12,7 @@ const path = require('path');
 const { Resvg } = require('@resvg/resvg-js');
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const ARTS = ['flow', 'contours', 'mosaic', 'orbits', 'network', 'circuit', 'lanes', 'tree', 'merge', 'mesh', 'pointers', 'pipeline'];
+const ARTS = ['flow', 'contours', 'mosaic', 'orbits', 'network', 'circuit', 'lanes', 'tree', 'merge', 'mesh', 'pointers', 'pipeline', 'automaton'];
 const PALETTES = {
   mono:   { bg: '#f4f4f1', ink: ['#111111', '#3a3a3a', '#6b6b6b', '#9d9d9d', '#cfcfcf'] },
   ink:    { bg: '#f3efe6', ink: ['#1d3557', '#457b9d', '#a8dadc', '#e63946', '#2a2a2a'] },
@@ -616,6 +616,53 @@ function art(kind, X) {
     curve(R[1].a.xout, R[1].cy + g * 0.1, R[2].a.xin, R[2].cy - g * 0.22);           // EX/MEM -> EX
     curve(R[2].X(3) + g * 0.32, R[2].cy + g * 0.2, R[4].a.xin, R[4].cy - g * 0.22);  // MEM/WB -> EX, two rows down
     out.push(...under, ...glyphs, ...fwd);
+  } else if (kind === 'automaton') {
+    // the textbook DFA for binary numbers divisible by three: states q0 (start, accept), q1, q2 in a
+    // row, paired arcs between neighbours, self-loops on the ends, a start arrow; below it a Turing
+    // machine tape holding 110 (six) with the head past the input
+    const yTop = H * 0.47, yBot = H - 300 * k, m = 150 * k, lw = 7 * k, ink = pal.ink[0];
+    const r = Math.min(W * 0.085, (yBot - yTop) * 0.16), cy = yTop + (yBot - yTop) * 0.4;
+    const xs = [m + r + 130 * k, 0, W - m - r]; xs[1] = (xs[0] + xs[2]) / 2;
+    const edges = [], nodes = [], labels = [];
+    const f = v => v.toFixed(1);
+    const head = (x2, y2, a) => { const L = 34 * k, s = 0.4; return `<path d="M${f(x2)} ${f(y2)}L${f(x2 - L * Math.cos(a - s))} ${f(y2 - L * Math.sin(a - s))}L${f(x2 - L * Math.cos(a + s))} ${f(y2 - L * Math.sin(a + s))}Z" fill="${ink}"/>`; };
+    const label = (x, y, t) => labels.push(`<text x="${f(x)}" y="${f(y)}" font-family="'Times New Roman', Times, serif" font-style="italic" font-size="${f(54 * k)}" fill="${ink}" text-anchor="middle" dominant-baseline="central">${t}</text>`);
+    const arc = (i, j, up, t) => {                              // quadratic arc from state i to j, above (up) or below
+      const s = up ? -1 : 1, a0 = (i < j ? 0 : Math.PI) + s * (i < j ? 0.55 : -0.55), a1 = (i < j ? Math.PI : 0) - s * (i < j ? 0.55 : -0.55);
+      const x1 = xs[i] + r * Math.cos(a0), y1 = cy + r * Math.sin(a0), x2 = xs[j] + r * Math.cos(a1), y2 = cy + r * Math.sin(a1);
+      const qx = (x1 + x2) / 2, qy = cy + s * r * 1.25;
+      edges.push(`<path d="M${f(x1)} ${f(y1)}Q${f(qx)} ${f(qy)} ${f(x2)} ${f(y2)}" fill="none" stroke="${ink}" stroke-width="${lw}" stroke-linecap="round"/>`);
+      edges.push(head(x2, y2, Math.atan2(y2 - qy, x2 - qx)));
+      label(qx, (y1 + 2 * qy + y2) / 4 + s * 44 * k, t);
+    };
+    const loop = (i, t) => {                                    // self-loop above the state
+      const a0 = -Math.PI / 2 - 0.5, a1 = -Math.PI / 2 + 0.5;
+      const x1 = xs[i] + r * Math.cos(a0), y1 = cy + r * Math.sin(a0), x2 = xs[i] + r * Math.cos(a1), y2 = cy + r * Math.sin(a1);
+      const c1 = [xs[i] - r * 1.15, cy - r * 2.3], c2 = [xs[i] + r * 1.15, cy - r * 2.3];
+      edges.push(`<path d="M${f(x1)} ${f(y1)}C${f(c1[0])} ${f(c1[1])} ${f(c2[0])} ${f(c2[1])} ${f(x2)} ${f(y2)}" fill="none" stroke="${ink}" stroke-width="${lw}" stroke-linecap="round"/>`);
+      edges.push(head(x2, y2, Math.atan2(y2 - c2[1], x2 - c2[0])));
+      label(xs[i], cy - r * 2.3, t);
+    };
+    arc(0, 1, true, '1'); arc(1, 0, false, '1'); arc(1, 2, true, '0'); arc(2, 1, false, '0');
+    loop(0, '0'); loop(2, '1');
+    const sx = xs[0] - r - 120 * k;                             // start arrow
+    edges.push(`<path d="M${f(sx)} ${f(cy)}H${f(xs[0] - r - 4 * k)}" stroke="${ink}" stroke-width="${lw}" stroke-linecap="round"/>`, head(xs[0] - r - 2 * k, cy, 0));
+    xs.forEach((x, i) => {
+      nodes.push(`<circle cx="${f(x)}" cy="${f(cy)}" r="${f(r)}" fill="${i === 0 ? pal.ink[4] : pal.bg}" stroke="${ink}" stroke-width="${lw}"/>`);
+      if (i === 0) nodes.push(`<circle cx="${f(x)}" cy="${f(cy)}" r="${f(r * 0.8)}" fill="none" stroke="${ink}" stroke-width="${lw}"/>`);
+      nodes.push(`<text x="${f(x)}" y="${f(cy)}" font-family="'Times New Roman', Times, serif" font-style="italic" font-size="${f(r * 0.62)}" fill="${ink}" text-anchor="middle" dominant-baseline="central">q<tspan font-size="${f(r * 0.4)}" dy="${f(r * 0.16)}">${i}</tspan></text>`);
+    });
+    // the tape: cells across the bottom band, input 110 then blanks, head under the first blank
+    const nc = 9, cw = (W - 2 * m) / nc, ty = yBot - cw * 1.25, sym = ['1', '1', '0', '⊔', '⊔', '⊔', '⊔', '⊔', '⊔'], hp = 3;
+    for (let c = 0; c < nc; c++) {
+      const x = m + c * cw;
+      nodes.push(`<rect x="${f(x)}" y="${f(ty)}" width="${f(cw)}" height="${f(cw)}" fill="${c === hp ? pal.ink[4] : pal.bg}" stroke="${ink}" stroke-width="${lw * 0.8}"/>`);
+      nodes.push(`<text x="${f(x + cw / 2)}" y="${f(ty + cw / 2)}" font-family="'Times New Roman', Times, serif" font-size="${f(cw * 0.5)}" fill="${c < 3 ? ink : pal.ink[2]}" text-anchor="middle" dominant-baseline="central">${sym[c]}</text>`);
+    }
+    nodes.push(`<path d="M${f(W - m)} ${f(ty)}h${f(60 * k)}M${f(W - m)} ${f(ty + cw)}h${f(60 * k)}" stroke="${ink}" stroke-width="${lw * 0.8}" stroke-dasharray="${12 * k} ${10 * k}"/>`);
+    const hx = m + (hp + 0.5) * cw, hy = ty - 18 * k;           // the head: a triangle pointing down at its cell
+    nodes.push(`<path d="M${f(hx)} ${f(hy)}L${f(hx - cw * 0.32)} ${f(hy - cw * 0.5)}L${f(hx + cw * 0.32)} ${f(hy - cw * 0.5)}Z" fill="${ink}"/>`);
+    out.push(...edges, ...nodes, ...labels);
   } else throw new Error(`unknown cover art "${kind}" (choose: ${ARTS.join(', ')})`);
   return out.join('\n');
 }
